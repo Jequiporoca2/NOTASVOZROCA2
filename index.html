@@ -54,6 +54,9 @@ h2{font-size:16px;margin:4px 0 10px}
 .hora.llena .h{color:var(--rec);font-weight:700}
 .volver{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .volver b{font-size:15px}
+.nueva{display:inline-block;background:var(--rec);color:#fff;font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;margin-right:6px;vertical-align:1px}
+#bannerNuevas{border-left:5px solid var(--rec)}
+#bannerNuevas b{color:var(--rec)}
 .volver .b{white-space:nowrap}
 </style>
 </head>
@@ -89,6 +92,16 @@ h2{font-size:16px;margin:4px 0 10px}
     </div>
   </div>
 
+  <div id="bannerNuevas" class="card hide">
+    <b id="txtNuevas"></b>
+    <div><button class="b p" id="verNuevas">Ver</button><button class="b" id="cerrarNuevas">Cerrar</button></div>
+  </div>
+
+  <div id="cardAvisos" class="card hide">
+    <div id="txtAvisos">Activa los avisos para que te llegue una notificación cuando alguien grabe una nota.</div>
+    <button class="b p" id="activarAvisos">Activar avisos</button>
+  </div>
+
   <div class="tabs">
     <button id="tabCal" class="act">Calendario</button>
     <button id="tabLista">Lista</button>
@@ -116,6 +129,25 @@ h2{font-size:16px;margin:4px 0 10px}
 <script>
 // ====== PEGA AQUÍ la URL de la aplicación web de Apps Script ======
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzyc_07z7QmQQ4Gzsl5ivNzw6M2i3ca-u4jBZHb1DKwnL0CDOebIRaViL0EFMDy49ut3Q/exec';
+
+// ====== AVISOS (Firebase). Mientras esté en null, los avisos no se usan ======
+const FIREBASE = {
+
+  apiKey: "AIzaSyDR5oEXrkuW40f5M_ppgImBBeciHPsJ6Go",
+
+  authDomain: "notasvozroca2.firebaseapp.com",
+
+  projectId: "notasvozroca2",
+
+  storageBucket: "notasvozroca2.firebasestorage.app",
+
+  messagingSenderId: "753202922099",
+
+  appId: "1:753202922099:web:c7077e9153592655aa2006"
+
+}
+;
+const VAPID_KEY = 'BMYomukpDsneuRsKxrpIZPVjGKcnHavokD0ABsc6qaZGVCu28jg_g8uS1i9rY-idP7vssFKnRIJNZDGE5pS-VNU';
 // ===================================================================
 
 const $ = s => document.querySelector(s);
@@ -149,6 +181,7 @@ $('#guardarAlta').onclick = async () => {
     await api('listar', { limite: 1 });
     try { localStorage.setItem('notasRoca', JSON.stringify(cfg)); } catch (e) {}
     iniciar();
+    prepararAvisos();
   } catch (e) { cfg = null; aviso(e.message); }
 };
 
@@ -211,8 +244,26 @@ $('#enviar').onclick = async () => {
 $('#descartar').onclick = () => { if (confirm('¿Descartar esta grabación?')) limpiarForm(); };
 
 // ---------- listado ----------
+// ---------- notas nuevas desde la última visita ----------
+const nuevas = new Set();
+const sello = n => String(n.id).slice(0, 15); // aaaammdd-hhmmss
+function marcarNuevas() {
+  let visto = null;
+  try { visto = localStorage.getItem('notasRocaVisto'); } catch (e) {}
+  const masNueva = notas.reduce((m, n) => sello(n) > m ? sello(n) : m, '');
+  if (visto) notas.forEach(n => { if (sello(n) > visto && n.autor !== cfg.nombre) nuevas.add(n.id); });
+  try { if (masNueva) localStorage.setItem('notasRocaVisto', masNueva); } catch (e) {}
+  const c = nuevas.size;
+  $('#txtNuevas').textContent = c === 1 ? '1 nota nueva desde tu última visita' : c + ' notas nuevas desde tu última visita';
+  $('#bannerNuevas').classList.toggle('hide', !c);
+  try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {}
+}
+$('#verNuevas').onclick = () => { vista('lista'); $('#buscar').value = ''; pintar(); };
+$('#cerrarNuevas').onclick = () => { nuevas.clear(); $('#bannerNuevas').classList.add('hide'); pintar(); pintarCal(); if (diaSel) pintarDia(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && cfg) cargar(); });
+
 async function cargar() {
-  try { const j = await api('listar', { limite: 3000 }); notas = j.notas; pintar(); pintarCal(); if (diaSel) pintarDia(); }
+  try { const j = await api('listar', { limite: 3000 }); notas = j.notas; marcarNuevas(); pintar(); pintarCal(); if (diaSel) pintarDia(); }
   catch (e) { aviso(e.message); }
 }
 $('#recargar').onclick = cargar;
@@ -227,7 +278,7 @@ function pintar() {
 function tarjeta(n) {
   return `
     <div class="card" data-id="${esc(n.id)}">
-      <div class="meta">${esc(n.fecha)} · ${esc(n.autor)} · ${esc(n.tipo)}${n.lugar ? ' · ' + esc(n.lugar) : ''}</div>
+      <div class="meta">${nuevas.has(n.id) ? '<span class="nueva">NUEVA</span>' : ''}${esc(n.fecha)} · ${esc(n.autor)} · ${esc(n.tipo)}${n.lugar ? ' · ' + esc(n.lugar) : ''}</div>
       <div class="txt">${n.texto ? esc(n.texto) : '<i>Sin transcripción</i>'}</div>
       ${n.editado ? `<div class="meta">Editado: ${esc(n.editado)}</div>` : ''}
       <button class="b" data-acc="oir">Escuchar</button>
@@ -284,52 +335,4 @@ function vista(v) {
   $('#vistaCal').classList.toggle('hide', v !== 'cal');
   $('#vistaDia').classList.toggle('hide', v !== 'dia');
   $('#vistaLista').classList.toggle('hide', v !== 'lista');
-  $('#tabCal').classList.toggle('act', v !== 'lista');
-  $('#tabLista').classList.toggle('act', v === 'lista');
-  if (v !== 'dia') diaSel = null;
-}
-
-$('#cal').onclick = e => {
-  const b = e.target.closest('[data-dia]'); if (!b) return;
-  diaSel = b.dataset.dia; pintarDia(); vista('dia');
-  const primera = $('#horas .hora.llena');
-  if (primera) primera.scrollIntoView({ behavior: 'smooth', block: 'center' });
-};
-$('#mesAnt').onclick = () => { verMes.setMonth(verMes.getMonth() - 1); pintarCal(); };
-$('#mesSig').onclick = () => { verMes.setMonth(verMes.getMonth() + 1); pintarCal(); };
-$('#volver').onclick = () => vista('cal');
-$('#tabCal').onclick = () => { vista('cal'); pintarCal(); };
-$('#tabLista').onclick = () => vista('lista');
-
-$('#app').onclick = async e => {
-  const b = e.target.closest('[data-acc]'); if (!b) return;
-  const c = b.closest('.card'), id = c.dataset.id, n = notas.find(x => x.id === id), ex = c.querySelector('.extra');
-  const acc = b.dataset.acc;
-  if (acc === 'oir') {
-    b.disabled = true; b.textContent = 'Cargando…';
-    try {
-      const j = await api('audio', { id });
-      ex.innerHTML = `<audio controls autoplay src="data:${esc(j.mime)};base64,${j.audio}"></audio>`;
-      b.remove();
-    } catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Escuchar'; }
-  }
-  if (acc === 'editar') {
-    ex.innerHTML = `<textarea>${esc(n.texto)}</textarea><button class="b p" data-acc="guardarTxt">Guardar texto</button>`;
-  }
-  if (acc === 'guardarTxt') {
-    const t = ex.querySelector('textarea').value;
-    b.disabled = true;
-    try { await api('editar', { id, texto: t, autor: cfg.nombre }); n.texto = t; aviso('Texto actualizado'); cargar(); }
-    catch (err) { aviso(err.message); b.disabled = false; }
-  }
-  if (acc === 'retra') {
-    b.disabled = true; b.textContent = 'Transcribiendo…';
-    try { const j = await api('retranscribir', { id }); n.texto = j.texto; pintar(); if (diaSel) pintarDia(); }
-    catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Transcribir'; }
-  }
-};
-
-iniciar();
-</script>
-</body>
-</html>
+  $('#tabCal').classList.toggle('act', v !==
