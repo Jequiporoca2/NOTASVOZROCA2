@@ -132,21 +132,13 @@ const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzyc_07z7QmQQ4Gzsl5i
 
 // ====== AVISOS (Firebase). Mientras esté en null, los avisos no se usan ======
 const FIREBASE = {
-
   apiKey: "AIzaSyDR5oEXrkuW40f5M_ppgImBBeciHPsJ6Go",
-
   authDomain: "notasvozroca2.firebaseapp.com",
-
   projectId: "notasvozroca2",
-
   storageBucket: "notasvozroca2.firebasestorage.app",
-
   messagingSenderId: "753202922099",
-
   appId: "1:753202922099:web:c7077e9153592655aa2006"
-
-}
-;
+};
 const VAPID_KEY = 'BMYomukpDsneuRsKxrpIZPVjGKcnHavokD0ABsc6qaZGVCu28jg_g8uS1i9rY-idP7vssFKnRIJNZDGE5pS-VNU';
 // ===================================================================
 
@@ -335,4 +327,96 @@ function vista(v) {
   $('#vistaCal').classList.toggle('hide', v !== 'cal');
   $('#vistaDia').classList.toggle('hide', v !== 'dia');
   $('#vistaLista').classList.toggle('hide', v !== 'lista');
-  $('#tabCal').classList.toggle('act', v !==
+  $('#tabCal').classList.toggle('act', v !== 'lista');
+  $('#tabLista').classList.toggle('act', v === 'lista');
+  if (v !== 'dia') diaSel = null;
+}
+
+$('#cal').onclick = e => {
+  const b = e.target.closest('[data-dia]'); if (!b) return;
+  diaSel = b.dataset.dia; pintarDia(); vista('dia');
+  const primera = $('#horas .hora.llena');
+  if (primera) primera.scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+$('#mesAnt').onclick = () => { verMes.setMonth(verMes.getMonth() - 1); pintarCal(); };
+$('#mesSig').onclick = () => { verMes.setMonth(verMes.getMonth() + 1); pintarCal(); };
+$('#volver').onclick = () => vista('cal');
+$('#tabCal').onclick = () => { vista('cal'); pintarCal(); };
+$('#tabLista').onclick = () => vista('lista');
+
+$('#app').onclick = async e => {
+  const b = e.target.closest('[data-acc]'); if (!b) return;
+  const c = b.closest('.card'), id = c.dataset.id, n = notas.find(x => x.id === id), ex = c.querySelector('.extra');
+  const acc = b.dataset.acc;
+  if (acc === 'oir') {
+    b.disabled = true; b.textContent = 'Cargando…';
+    try {
+      const j = await api('audio', { id });
+      ex.innerHTML = `<audio controls autoplay src="data:${esc(j.mime)};base64,${j.audio}"></audio>`;
+      b.remove();
+    } catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Escuchar'; }
+  }
+  if (acc === 'editar') {
+    ex.innerHTML = `<textarea>${esc(n.texto)}</textarea><button class="b p" data-acc="guardarTxt">Guardar texto</button>`;
+  }
+  if (acc === 'guardarTxt') {
+    const t = ex.querySelector('textarea').value;
+    b.disabled = true;
+    try { await api('editar', { id, texto: t, autor: cfg.nombre }); n.texto = t; aviso('Texto actualizado'); cargar(); }
+    catch (err) { aviso(err.message); b.disabled = false; }
+  }
+  if (acc === 'retra') {
+    b.disabled = true; b.textContent = 'Transcribiendo…';
+    try { const j = await api('retranscribir', { id }); n.texto = j.texto; pintar(); if (diaSel) pintarDia(); }
+    catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Transcribir'; }
+  }
+};
+
+// ---------- avisos con Firebase ----------
+const cargarJs = src => new Promise((ok, ko) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = ko; document.head.appendChild(e); });
+let swReg = null;
+
+async function prepararAvisos() {
+  if (!FIREBASE || !('serviceWorker' in navigator) || !('Notification' in window)) return;
+  try {
+    swReg = await navigator.serviceWorker.register('sw.js');
+    navigator.serviceWorker.addEventListener('message', e => {
+      if (e.data && e.data.tipo === 'nota') { aviso(e.data.titulo); cargar(); }
+    });
+  } catch (e) { return; }
+  if (Notification.permission === 'granted') registrarToken(false);
+  else {
+    $('#cardAvisos').classList.remove('hide');
+    if (Notification.permission === 'denied') {
+      $('#txtAvisos').textContent = 'Los avisos están bloqueados. Actívalos en los ajustes de Chrome para esta web (candado de la barra de direcciones → Notificaciones).';
+      $('#activarAvisos').classList.add('hide');
+    }
+  }
+}
+
+async function registrarToken(avisar) {
+  try {
+    if (!window.firebase) {
+      await cargarJs('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+      await cargarJs('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+    }
+    if (!firebase.apps.length) firebase.initializeApp(FIREBASE);
+    const token = await firebase.messaging().getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swReg });
+    if (!token) throw new Error('No se pudo obtener el permiso de avisos');
+    await api('registrarAviso', { token, autor: cfg.nombre });
+    $('#cardAvisos').classList.add('hide');
+    if (avisar) aviso('Avisos activados');
+  } catch (e) { if (avisar) aviso('Error al activar avisos: ' + e.message); }
+}
+
+$('#activarAvisos').onclick = async () => {
+  const r = await Notification.requestPermission();
+  if (r === 'granted') registrarToken(true);
+  else { aviso('Has rechazado los avisos'); prepararAvisos(); }
+};
+
+iniciar();
+if (cfg) prepararAvisos();
+</script>
+</body>
+</html>
