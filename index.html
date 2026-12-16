@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#14532d">
 <title>Notas ROCA</title>
-  <link rel="manifest" href="manifest.json">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-180.png">
 <style>
@@ -33,6 +33,28 @@ textarea{min-height:130px;margin-top:8px}
 audio{width:100%;margin-top:8px}
 #msg{position:fixed;left:16px;right:16px;bottom:16px;background:#222;color:#fff;padding:12px;border-radius:8px;display:none;z-index:9}
 h2{font-size:16px;margin:4px 0 10px}
+.tabs{display:flex;gap:6px;margin:4px 0 12px}
+.tabs button{flex:1;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--txt);font:inherit;font-weight:600}
+.tabs button.act{background:var(--pri);color:#fff;border-color:var(--pri)}
+.mes{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.mes b{font-size:17px;text-transform:capitalize}
+.mes button{width:42px;height:38px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:20px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal .sem{text-align:center;font-size:12px;color:var(--mute);padding:4px 0}
+.dia{position:relative;aspect-ratio:1;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font:inherit;font-size:15px;padding:0}
+.dia.vacio{visibility:hidden}
+.dia.hoy{border:2px solid var(--pri)}
+.dia.con{background:#fde2e2;color:#7f1d1d;font-weight:700}
+@media (prefers-color-scheme:dark){.dia.con{background:#4a1f1f;color:#ffd5d5}}
+.dia.con::after{content:attr(data-n);position:absolute;top:3px;right:3px;min-width:16px;height:16px;border-radius:8px;background:var(--rec);color:#fff;font-size:10px;line-height:16px;font-weight:700;padding:0 3px}
+.hora{display:flex;gap:10px;border-top:1px solid var(--line);padding:6px 0;min-height:30px}
+.hora .h{width:46px;flex:none;font-size:13px;color:var(--mute);padding-top:2px;font-variant-numeric:tabular-nums}
+.hora .ns{flex:1;min-width:0}
+.hora .ns .card{margin:0 0 8px}
+.hora.llena .h{color:var(--rec);font-weight:700}
+.volver{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.volver b{font-size:15px}
+.volver .b{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -67,9 +89,26 @@ h2{font-size:16px;margin:4px 0 10px}
     </div>
   </div>
 
-  <input id="buscar" placeholder="Buscar por texto, lugar, autor, fecha…">
-  <div style="margin:6px 0 10px"><button class="b" id="recargar">Actualizar</button></div>
-  <div id="lista"></div>
+  <div class="tabs">
+    <button id="tabCal" class="act">Calendario</button>
+    <button id="tabLista">Lista</button>
+  </div>
+
+  <div id="vistaCal" class="card">
+    <div class="mes"><button id="mesAnt">‹</button><b id="mesTit"></b><button id="mesSig">›</button></div>
+    <div class="cal" id="cal"></div>
+  </div>
+
+  <div id="vistaDia" class="card hide">
+    <div class="volver"><button class="b" id="volver" style="margin:0">‹ Calendario</button><b id="diaTit"></b></div>
+    <div id="horas"></div>
+  </div>
+
+  <div id="vistaLista" class="hide">
+    <input id="buscar" placeholder="Buscar por texto, lugar, autor, fecha…">
+    <div id="lista" style="margin-top:10px"></div>
+  </div>
+  <div style="text-align:center"><button class="b" id="recargar">Actualizar</button></div>
 </div>
 </main>
 <div id="msg"></div>
@@ -98,6 +137,7 @@ function iniciar() {
   if (!cfg) { $('#alta').classList.remove('hide'); $('#app').classList.add('hide'); return; }
   $('#alta').classList.add('hide'); $('#app').classList.remove('hide');
   $('#quien').textContent = cfg.nombre;
+  pintarCal();
   cargar();
 }
 
@@ -172,7 +212,7 @@ $('#descartar').onclick = () => { if (confirm('¿Descartar esta grabación?')) l
 
 // ---------- listado ----------
 async function cargar() {
-  try { const j = await api('listar', { limite: 200 }); notas = j.notas; pintar(); }
+  try { const j = await api('listar', { limite: 3000 }); notas = j.notas; pintar(); pintarCal(); if (diaSel) pintarDia(); }
   catch (e) { aviso(e.message); }
 }
 $('#recargar').onclick = cargar;
@@ -181,7 +221,11 @@ $('#buscar').oninput = pintar;
 function pintar() {
   const q = $('#buscar').value.toLowerCase();
   const l = notas.filter(n => !q || [n.fecha, n.autor, n.tipo, n.lugar, n.texto].join(' ').toLowerCase().includes(q));
-  $('#lista').innerHTML = l.map(n => `
+  $('#lista').innerHTML = l.map(tarjeta).join('') || '<p class="meta">No hay notas.</p>';
+}
+
+function tarjeta(n) {
+  return `
     <div class="card" data-id="${esc(n.id)}">
       <div class="meta">${esc(n.fecha)} · ${esc(n.autor)} · ${esc(n.tipo)}${n.lugar ? ' · ' + esc(n.lugar) : ''}</div>
       <div class="txt">${n.texto ? esc(n.texto) : '<i>Sin transcripción</i>'}</div>
@@ -191,10 +235,73 @@ function pintar() {
       ${n.texto ? '' : '<button class="b" data-acc="retra">Transcribir</button>'}
       ${n.lat ? `<a class="b" target="_blank" href="https://www.google.com/maps?q=${encodeURIComponent(n.lat)},${encodeURIComponent(n.lon)}">Mapa</a>` : ''}
       <div class="extra"></div>
-    </div>`).join('') || '<p class="meta">No hay notas.</p>';
+    </div>`;
 }
 
-$('#lista').onclick = async e => {
+// ---------- calendario ----------
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+let verMes = new Date(); verMes.setDate(1);
+let diaSel = null; // 'aaaa-mm-dd'
+
+// n.fecha viene como dd/mm/aaaa hh:mm
+function claveDia(n) { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(n.fecha); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; }
+function horaDe(n) { const m = / (\d{2}):(\d{2})/.exec(n.fecha); return m ? +m[1] : 0; }
+function minDe(n) { const m = / (\d{2}):(\d{2})/.exec(n.fecha); return m ? +m[1] * 60 + +m[2] : 0; }
+const dos = x => String(x).padStart(2, '0');
+
+function pintarCal() {
+  const a = verMes.getFullYear(), m = verMes.getMonth();
+  $('#mesTit').textContent = MESES[m] + ' ' + a;
+  const cuenta = {};
+  notas.forEach(n => { const k = claveDia(n); cuenta[k] = (cuenta[k] || 0) + 1; });
+  const hoy = new Date(), kHoy = `${hoy.getFullYear()}-${dos(hoy.getMonth() + 1)}-${dos(hoy.getDate())}`;
+  const hueco = (new Date(a, m, 1).getDay() + 6) % 7; // lunes primero
+  const dias = new Date(a, m + 1, 0).getDate();
+  let h = ['L','M','X','J','V','S','D'].map(d => `<div class="sem">${d}</div>`).join('');
+  for (let i = 0; i < hueco; i++) h += '<button class="dia vacio" disabled></button>';
+  for (let d = 1; d <= dias; d++) {
+    const k = `${a}-${dos(m + 1)}-${dos(d)}`, c = cuenta[k] || 0;
+    h += `<button class="dia${c ? ' con' : ''}${k === kHoy ? ' hoy' : ''}" data-dia="${k}"${c ? ` data-n="${c}"` : ''}>${d}</button>`;
+  }
+  $('#cal').innerHTML = h;
+}
+
+function pintarDia() {
+  const [a, m, d] = diaSel.split('-').map(Number);
+  const f = new Date(a, m - 1, d);
+  const t = f.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  $('#diaTit').textContent = t.charAt(0).toUpperCase() + t.slice(1);
+  const delDia = notas.filter(n => claveDia(n) === diaSel).sort((x, y) => minDe(x) - minDe(y));
+  let h = '';
+  for (let hr = 0; hr < 24; hr++) {
+    const ns = delDia.filter(n => horaDe(n) === hr);
+    h += `<div class="hora${ns.length ? ' llena' : ''}" id="h${hr}"><div class="h">${dos(hr)}:00</div><div class="ns">${ns.map(tarjeta).join('')}</div></div>`;
+  }
+  $('#horas').innerHTML = h;
+}
+
+function vista(v) {
+  $('#vistaCal').classList.toggle('hide', v !== 'cal');
+  $('#vistaDia').classList.toggle('hide', v !== 'dia');
+  $('#vistaLista').classList.toggle('hide', v !== 'lista');
+  $('#tabCal').classList.toggle('act', v !== 'lista');
+  $('#tabLista').classList.toggle('act', v === 'lista');
+  if (v !== 'dia') diaSel = null;
+}
+
+$('#cal').onclick = e => {
+  const b = e.target.closest('[data-dia]'); if (!b) return;
+  diaSel = b.dataset.dia; pintarDia(); vista('dia');
+  const primera = $('#horas .hora.llena');
+  if (primera) primera.scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+$('#mesAnt').onclick = () => { verMes.setMonth(verMes.getMonth() - 1); pintarCal(); };
+$('#mesSig').onclick = () => { verMes.setMonth(verMes.getMonth() + 1); pintarCal(); };
+$('#volver').onclick = () => vista('cal');
+$('#tabCal').onclick = () => { vista('cal'); pintarCal(); };
+$('#tabLista').onclick = () => vista('lista');
+
+$('#app').onclick = async e => {
   const b = e.target.closest('[data-acc]'); if (!b) return;
   const c = b.closest('.card'), id = c.dataset.id, n = notas.find(x => x.id === id), ex = c.querySelector('.extra');
   const acc = b.dataset.acc;
@@ -217,7 +324,7 @@ $('#lista').onclick = async e => {
   }
   if (acc === 'retra') {
     b.disabled = true; b.textContent = 'Transcribiendo…';
-    try { const j = await api('retranscribir', { id }); n.texto = j.texto; pintar(); }
+    try { const j = await api('retranscribir', { id }); n.texto = j.texto; pintar(); if (diaSel) pintarDia(); }
     catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Transcribir'; }
   }
 };
