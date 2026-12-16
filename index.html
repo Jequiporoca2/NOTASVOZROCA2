@@ -33,6 +33,14 @@ textarea{min-height:130px;margin-top:8px}
 audio{width:100%;margin-top:8px}
 #msg{position:fixed;left:16px;right:16px;bottom:16px;background:#222;color:#fff;padding:12px;border-radius:8px;display:none;z-index:9}
 h2{font-size:16px;margin:4px 0 10px}
+.minis{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.minis div{position:relative}
+.minis img{width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
+.minis .x{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:11px;border:none;background:#222;color:#fff;font-size:13px;line-height:22px;padding:0}
+.galeria{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.galeria img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer}
+#visor{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;z-index:20}
+#visor img{max-width:100%;max-height:100%}
 .tabs{display:flex;gap:6px;margin:4px 0 12px}
 .tabs button{flex:1;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--txt);font:inherit;font-weight:600}
 .tabs button.act{background:var(--pri);color:#fff;border-color:var(--pri)}
@@ -87,8 +95,13 @@ h2{font-size:16px;margin:4px 0 10px}
       </select>
       <label>Lugar (opcional)</label><input id="lugar" placeholder="Ej.: km 12 de la EX-208">
       <div class="meta" id="gps"></div>
-      <button class="b p" id="enviar">Guardar nota</button>
-      <button class="b" id="descartar">Descartar</button>
+      <label>Fotos (opcional)</label>
+      <button class="b" id="btnCamara">📷 Hacer foto</button><button class="b" id="btnGaleria">🖼️ De la galería</button>
+      <input type="file" id="inCamara" accept="image/*" capture="environment" class="hide">
+      <input type="file" id="inGaleria" accept="image/*" multiple class="hide">
+      <div class="minis" id="minis"></div>
+      <div><button class="b p" id="enviar">Guardar nota</button>
+      <button class="b" id="descartar">Descartar</button></div>
     </div>
   </div>
 
@@ -125,6 +138,8 @@ h2{font-size:16px;margin:4px 0 10px}
 </div>
 </main>
 <div id="msg"></div>
+<div id="visor" class="hide"><img id="visorImg" alt=""></div>
+<input type="file" id="inAnadir" accept="image/*" multiple class="hide">
 
 <script>
 // ====== PEGA AQUÍ la URL de la aplicación web de Apps Script ======
@@ -217,7 +232,42 @@ $('#rec').onclick = async () => {
 
 const aBase64 = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = ko; r.readAsDataURL(b); });
 
-function limpiarForm() { blob = null; $('#formNota').classList.add('hide'); $('#lugar').value = ''; $('#tiempo').textContent = '00:00'; }
+// ---------- fotos ----------
+let fotosSel = [];
+function comprimir(file) {
+  return new Promise((ok, ko) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      const durl = c.toDataURL('image/jpeg', 0.8);
+      ok({ mime: 'image/jpeg', data: durl.split(',')[1], url: durl });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('No se pudo leer la foto')); };
+    img.src = url;
+  });
+}
+async function leerFotos(lista) { const r = []; for (const f of lista) { try { r.push(await comprimir(f)); } catch (e) { aviso(e.message); } } return r; }
+function pintarMinis() {
+  $('#minis').innerHTML = fotosSel.map((f, i) => `<div><img src="${f.url}" alt=""><button class="x" data-quitar="${i}">✕</button></div>`).join('');
+}
+$('#btnCamara').onclick = () => $('#inCamara').click();
+$('#btnGaleria').onclick = () => $('#inGaleria').click();
+for (const id of ['#inCamara', '#inGaleria']) $(id).onchange = async e => { fotosSel.push(...await leerFotos(e.target.files)); e.target.value = ''; pintarMinis(); };
+$('#minis').onclick = e => { const b = e.target.closest('[data-quitar]'); if (b) { fotosSel.splice(+b.dataset.quitar, 1); pintarMinis(); } };
+$('#visor').onclick = () => $('#visor').classList.add('hide');
+let anadirA = null;
+$('#inAnadir').onchange = async e => {
+  const id = anadirA, fs = await leerFotos(e.target.files); e.target.value = '';
+  if (!id || !fs.length) return;
+  aviso('Subiendo ' + fs.length + (fs.length === 1 ? ' foto…' : ' fotos…'));
+  try { await api('anadirFotos', { id, autor: cfg.nombre, fotos: fs.map(f => ({ mime: f.mime, data: f.data })) }); aviso('Fotos añadidas'); cargar(); }
+  catch (err) { aviso(err.message); }
+};
+
+function limpiarForm() { fotosSel = []; pintarMinis(); blob = null; $('#formNota').classList.add('hide'); $('#lugar').value = ''; $('#tiempo').textContent = '00:00'; }
 
 $('#enviar').onclick = async () => {
   if (!blob) return;
@@ -225,7 +275,8 @@ $('#enviar').onclick = async () => {
   try {
     const j = await api('guardar', {
       audio: await aBase64(blob), mime, autor: cfg.nombre, tipo: $('#tipo').value, lugar: $('#lugar').value.trim(),
-      lat: coords ? coords.latitude : '', lon: coords ? coords.longitude : ''
+      lat: coords ? coords.latitude : '', lon: coords ? coords.longitude : '',
+      fotos: fotosSel.map(f => ({ mime: f.mime, data: f.data }))
     });
     aviso(j.aviso || 'Nota guardada');
     limpiarForm();
@@ -276,6 +327,9 @@ function tarjeta(n) {
       <button class="b" data-acc="oir">Escuchar</button>
       <button class="b" data-acc="editar">Editar texto</button>
       ${n.texto ? '' : '<button class="b" data-acc="retra">Transcribir</button>'}
+      ${+n.nfotos ? `<button class="b" data-acc="verFotos">📷 Fotos (${+n.nfotos})</button>` : ''}
+      ${n.autor === cfg.nombre ? '<button class="b" data-acc="anadirFotos">+ Fotos</button>' : ''}
+      ${n.autor === cfg.nombre ? '<button class="b" data-acc="borrar" style="color:var(--rec)">Borrar</button>' : ''}
       ${n.lat ? `<a class="b" target="_blank" href="https://www.google.com/maps?q=${encodeURIComponent(n.lat)},${encodeURIComponent(n.lon)}">Mapa</a>` : ''}
       <div class="extra"></div>
     </div>`;
@@ -364,6 +418,23 @@ $('#app').onclick = async e => {
     b.disabled = true;
     try { await api('editar', { id, texto: t, autor: cfg.nombre }); n.texto = t; aviso('Texto actualizado'); cargar(); }
     catch (err) { aviso(err.message); b.disabled = false; }
+  }
+  if (acc === 'anadirFotos') { anadirA = id; $('#inAnadir').click(); }
+  if (acc === 'verFotos') {
+    b.disabled = true; b.textContent = 'Cargando…';
+    try {
+      const j = await api('fotos', { id });
+      const g = document.createElement('div'); g.className = 'galeria';
+      g.innerHTML = j.fotos.map(f => `<img src="data:${esc(f.mime)};base64,${f.data}" alt="">`).join('');
+      g.onclick = ev => { if (ev.target.tagName === 'IMG') { $('#visorImg').src = ev.target.src; $('#visor').classList.remove('hide'); } };
+      ex.appendChild(g); b.remove();
+    } catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Fotos'; }
+  }
+  if (acc === 'borrar') {
+    if (!confirm('¿Borrar esta nota? Se quitará de la app para todos (queda guardada en la hoja, pestaña Borradas).')) return;
+    b.disabled = true; b.textContent = 'Borrando…';
+    try { await api('borrar', { id, autor: cfg.nombre }); aviso('Nota borrada'); cargar(); }
+    catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Borrar'; }
   }
   if (acc === 'retra') {
     b.disabled = true; b.textContent = 'Transcribiendo…';
