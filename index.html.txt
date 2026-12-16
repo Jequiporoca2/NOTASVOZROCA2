@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14532d">
+<title>Notas ROCA</title>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--txt:#1b1f1a;--mute:#666;--pri:#14532d;--rec:#c62828;--line:#dde0d8}
+@media (prefers-color-scheme:dark){:root{--bg:#121412;--card:#1d211d;--txt:#e8ebe6;--mute:#9aa39a;--line:#2e342e;--pri:#2f7d4a}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--txt)}
+header{background:var(--pri);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:18px;margin:0}
+header small{opacity:.85}
+main{padding:16px;max-width:640px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+#rec{display:block;width:120px;height:120px;border-radius:50%;border:none;margin:8px auto;background:var(--rec);color:#fff;font-size:17px;font-weight:600}
+#rec.on{animation:lat 1s infinite}
+@keyframes lat{50%{opacity:.55}}
+#tiempo{text-align:center;font-variant-numeric:tabular-nums;color:var(--mute);font-size:18px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font:inherit}
+textarea{min-height:130px;margin-top:8px}
+.b{display:inline-block;padding:9px 13px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font:inherit;font-size:14px;margin:8px 6px 0 0;text-decoration:none}
+.p{background:var(--pri);color:#fff;border:none}
+.meta{font-size:13px;color:var(--mute)}
+.txt{white-space:pre-wrap;margin:8px 0;line-height:1.4}
+.hide{display:none!important}
+audio{width:100%;margin-top:8px}
+#msg{position:fixed;left:16px;right:16px;bottom:16px;background:#222;color:#fff;padding:12px;border-radius:8px;display:none;z-index:9}
+h2{font-size:16px;margin:4px 0 10px}
+</style>
+</head>
+<body>
+<header><h1>Notas ROCA</h1><small id="quien"></small></header>
+<main>
+
+<!-- Alta (solo la primera vez) -->
+<div id="alta" class="card hide">
+  <h2>Primera vez</h2>
+  <label>Tu nombre o indicativo</label><input id="nombre" autocomplete="name">
+  <label>Clave de la unidad</label><input id="clave" type="password">
+  <button class="b p" id="guardarAlta">Entrar</button>
+</div>
+
+<div id="app" class="hide">
+  <div class="card">
+    <button id="rec">Grabar</button>
+    <div id="tiempo">00:00</div>
+    <div id="formNota" class="hide">
+      <audio id="prev" controls></audio>
+      <label>Tipo</label>
+      <select id="tipo">
+        <option>Inspección ocular</option>
+        <option>Diligencia / atestado</option>
+        <option>Incidencia</option>
+        <option>Otro</option>
+      </select>
+      <label>Lugar (opcional)</label><input id="lugar" placeholder="Ej.: km 12 de la EX-208">
+      <div class="meta" id="gps"></div>
+      <button class="b p" id="enviar">Guardar nota</button>
+      <button class="b" id="descartar">Descartar</button>
+    </div>
+  </div>
+
+  <input id="buscar" placeholder="Buscar por texto, lugar, autor, fecha…">
+  <div style="margin:6px 0 10px"><button class="b" id="recargar">Actualizar</button></div>
+  <div id="lista"></div>
+</div>
+</main>
+<div id="msg"></div>
+
+<script>
+// ====== PEGA AQUÍ la URL de la aplicación web de Apps Script ======
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzyc_07z7QmQQ4Gzsl5ivNzw6M2i3ca-u4jBZHb1DKwnL0CDOebIRaViL0EFMDy49ut3Q/exec';
+// ===================================================================
+
+const $ = s => document.querySelector(s);
+let cfg = null;
+try { cfg = JSON.parse(localStorage.getItem('notasRoca') || 'null'); } catch (e) {}
+let rec, trozos = [], blob = null, mime = '', t0, timer, coords = null, notas = [];
+
+function aviso(t) { const m = $('#msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(m._t); m._t = setTimeout(() => m.style.display = 'none', 4000); }
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+async function api(accion, datos = {}) {
+  const r = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ accion, clave: cfg.clave, ...datos }) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error);
+  return j;
+}
+
+function iniciar() {
+  if (!cfg) { $('#alta').classList.remove('hide'); $('#app').classList.add('hide'); return; }
+  $('#alta').classList.add('hide'); $('#app').classList.remove('hide');
+  $('#quien').textContent = cfg.nombre;
+  cargar();
+}
+
+$('#guardarAlta').onclick = async () => {
+  const nombre = $('#nombre').value.trim(), clave = $('#clave').value.trim();
+  if (!nombre || !clave) return aviso('Rellena nombre y clave');
+  cfg = { nombre, clave };
+  try {
+    await api('listar', { limite: 1 });
+    try { localStorage.setItem('notasRoca', JSON.stringify(cfg)); } catch (e) {}
+    iniciar();
+  } catch (e) { cfg = null; aviso(e.message); }
+};
+
+// ---------- grabación ----------
+function formatoGrabacion() {
+  for (const t of ['audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'])
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t;
+  return '';
+}
+
+$('#rec').onclick = async () => {
+  if (rec && rec.state === 'recording') { rec.stop(); return; }
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const t = formatoGrabacion();
+    rec = new MediaRecorder(st, t ? { mimeType: t } : {});
+    mime = (rec.mimeType || t || 'audio/webm');
+    trozos = [];
+    rec.ondataavailable = e => { if (e.data.size) trozos.push(e.data); };
+    rec.onstop = () => {
+      st.getTracks().forEach(x => x.stop());
+      clearInterval(timer);
+      blob = new Blob(trozos, { type: mime });
+      $('#prev').src = URL.createObjectURL(blob);
+      $('#formNota').classList.remove('hide');
+      $('#rec').classList.remove('on'); $('#rec').textContent = 'Grabar';
+      $('#gps').textContent = coords ? `Ubicación: ${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}` : 'Sin ubicación GPS';
+    };
+    rec.start();
+    t0 = Date.now();
+    $('#rec').classList.add('on'); $('#rec').textContent = 'Parar';
+    $('#formNota').classList.add('hide');
+    timer = setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      $('#tiempo').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }, 500);
+    coords = null;
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => coords = p.coords, () => {}, { enableHighAccuracy: true, timeout: 20000 });
+  } catch (e) { aviso('No se pudo usar el micrófono: ' + e.message); }
+};
+
+const aBase64 = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = ko; r.readAsDataURL(b); });
+
+function limpiarForm() { blob = null; $('#formNota').classList.add('hide'); $('#lugar').value = ''; $('#tiempo').textContent = '00:00'; }
+
+$('#enviar').onclick = async () => {
+  if (!blob) return;
+  const b = $('#enviar'); b.disabled = true; b.textContent = 'Guardando y transcribiendo…';
+  try {
+    const j = await api('guardar', {
+      audio: await aBase64(blob), mime, autor: cfg.nombre, tipo: $('#tipo').value, lugar: $('#lugar').value.trim(),
+      lat: coords ? coords.latitude : '', lon: coords ? coords.longitude : ''
+    });
+    aviso(j.aviso || 'Nota guardada');
+    limpiarForm();
+    cargar();
+  } catch (e) { aviso('Error: ' + e.message + ' (la grabación sigue aquí, puedes reintentar)'); }
+  b.disabled = false; b.textContent = 'Guardar nota';
+};
+$('#descartar').onclick = () => { if (confirm('¿Descartar esta grabación?')) limpiarForm(); };
+
+// ---------- listado ----------
+async function cargar() {
+  try { const j = await api('listar', { limite: 200 }); notas = j.notas; pintar(); }
+  catch (e) { aviso(e.message); }
+}
+$('#recargar').onclick = cargar;
+$('#buscar').oninput = pintar;
+
+function pintar() {
+  const q = $('#buscar').value.toLowerCase();
+  const l = notas.filter(n => !q || [n.fecha, n.autor, n.tipo, n.lugar, n.texto].join(' ').toLowerCase().includes(q));
+  $('#lista').innerHTML = l.map(n => `
+    <div class="card" data-id="${esc(n.id)}">
+      <div class="meta">${esc(n.fecha)} · ${esc(n.autor)} · ${esc(n.tipo)}${n.lugar ? ' · ' + esc(n.lugar) : ''}</div>
+      <div class="txt">${n.texto ? esc(n.texto) : '<i>Sin transcripción</i>'}</div>
+      ${n.editado ? `<div class="meta">Editado: ${esc(n.editado)}</div>` : ''}
+      <button class="b" data-acc="oir">Escuchar</button>
+      <button class="b" data-acc="editar">Editar texto</button>
+      ${n.texto ? '' : '<button class="b" data-acc="retra">Transcribir</button>'}
+      ${n.lat ? `<a class="b" target="_blank" href="https://www.google.com/maps?q=${encodeURIComponent(n.lat)},${encodeURIComponent(n.lon)}">Mapa</a>` : ''}
+      <div class="extra"></div>
+    </div>`).join('') || '<p class="meta">No hay notas.</p>';
+}
+
+$('#lista').onclick = async e => {
+  const b = e.target.closest('[data-acc]'); if (!b) return;
+  const c = b.closest('.card'), id = c.dataset.id, n = notas.find(x => x.id === id), ex = c.querySelector('.extra');
+  const acc = b.dataset.acc;
+  if (acc === 'oir') {
+    b.disabled = true; b.textContent = 'Cargando…';
+    try {
+      const j = await api('audio', { id });
+      ex.innerHTML = `<audio controls autoplay src="data:${esc(j.mime)};base64,${j.audio}"></audio>`;
+      b.remove();
+    } catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Escuchar'; }
+  }
+  if (acc === 'editar') {
+    ex.innerHTML = `<textarea>${esc(n.texto)}</textarea><button class="b p" data-acc="guardarTxt">Guardar texto</button>`;
+  }
+  if (acc === 'guardarTxt') {
+    const t = ex.querySelector('textarea').value;
+    b.disabled = true;
+    try { await api('editar', { id, texto: t, autor: cfg.nombre }); n.texto = t; aviso('Texto actualizado'); cargar(); }
+    catch (err) { aviso(err.message); b.disabled = false; }
+  }
+  if (acc === 'retra') {
+    b.disabled = true; b.textContent = 'Transcribiendo…';
+    try { const j = await api('retranscribir', { id }); n.texto = j.texto; pintar(); }
+    catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Transcribir'; }
+  }
+};
+
+iniciar();
+</script>
+</body>
+</html>
