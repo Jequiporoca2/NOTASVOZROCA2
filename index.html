@@ -66,6 +66,37 @@ h2{font-size:16px;margin:4px 0 10px}
 #bannerNuevas{border-left:5px solid var(--rec)}
 #bannerNuevas b{color:var(--rec)}
 .volver .b{white-space:nowrap}
+.tabs button{padding:10px 4px;font-size:14px}
+.fila2{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.chip{display:inline-block;background:#e3efe6;color:#14532d;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:600}
+@media (prefers-color-scheme:dark){.chip{background:#20382a;color:#bfe5c9}}
+.exp{cursor:pointer}
+.exp h3{margin:0 0 4px;font-size:16px}
+.exp .meta b{color:var(--rec)}
+.com{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding:8px 0}
+.com input{width:22px;height:22px;flex:none;margin-top:2px}
+.com .t{flex:1}
+.com.hecho .t span.tx{text-decoration:line-through;color:var(--mute)}
+.quien{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.quien label{display:flex;align-items:center;gap:4px;margin:0;font-size:14px;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.quien input{width:auto}
+.cu{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+.cu th,.cu td{border:1px solid var(--line);text-align:center;padding:5px 1px;word-break:break-word}
+.cu th{font-weight:600;font-size:12px}
+.cu th.fest{background:#d32f2f;color:#fff}
+.cu th.hoy{outline:2px solid var(--pri);outline-offset:-2px}
+.cu td.n{font-weight:700;width:34px}
+.cu tr.yo td.n{color:var(--rec)}
+.hoyCu{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.hoyCu>div{border-radius:8px;padding:8px 2px;text-align:center;font-size:12px;border:1px solid var(--line)}
+.hoyCu b{display:block;font-size:13px;margin-bottom:3px}
+.hoyCu>.yo{outline:2px solid var(--rec)}
+#bolsillo{position:fixed;inset:0;background:#000;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:30px;touch-action:manipulation;user-select:none}
+#bolsillo .t{color:#222;font-size:14px;font-variant-numeric:tabular-nums}
+#bolsillo .menu{display:none;flex-direction:column;gap:12px;align-items:center;margin-bottom:40px}
+#bolsillo.ver .menu{display:flex}
+#bolsillo.ver .t{color:#888}
+#bolsillo .menu button{width:220px;padding:14px;border-radius:10px;border:none;font:inherit;font-size:16px}
 </style>
 </head>
 <body>
@@ -84,6 +115,11 @@ h2{font-size:16px;margin:4px 0 10px}
   <div class="card">
     <button id="rec">Grabar</button>
     <div id="tiempo">00:00</div>
+    <div class="fila2">
+      <button class="b hide" id="btnBolsillo">🌙 Modo bolsillo</button>
+      <button class="b" id="btnSubir">📁 Subir un audio</button>
+    </div>
+    <input type="file" id="inAudio" accept="audio/*,.m4a,.mp3,.aac,.amr,.ogg,.opus,.wav,.3gp" class="hide">
     <div id="formNota" class="hide">
       <audio id="prev" controls></audio>
       <label>Tipo</label>
@@ -91,8 +127,11 @@ h2{font-size:16px;margin:4px 0 10px}
         <option>Inspección ocular</option>
         <option>Diligencia / atestado</option>
         <option>Incidencia</option>
-        <option>Otro</option>
+        <option value="__otro">Otro (escribir)</option>
       </select>
+      <input id="tipoOtro" class="hide" placeholder="¿A qué va referida la nota?" style="margin-top:6px">
+      <label>Expediente (opcional)</label>
+      <select id="expSel"></select>
       <label>Lugar (opcional)</label><input id="lugar" placeholder="Ej.: km 12 de la EX-208">
       <div class="meta" id="gps"></div>
       <label>Fotos (opcional)</label>
@@ -118,6 +157,8 @@ h2{font-size:16px;margin:4px 0 10px}
   <div class="tabs">
     <button id="tabCal" class="act">Calendario</button>
     <button id="tabLista">Lista</button>
+    <button id="tabExp">Expedientes</button>
+    <button id="tabCu">Cuadrante</button>
   </div>
 
   <div id="vistaCal" class="card">
@@ -134,11 +175,60 @@ h2{font-size:16px;margin:4px 0 10px}
     <input id="buscar" placeholder="Buscar por texto, lugar, autor, fecha…">
     <div id="lista" style="margin-top:10px"></div>
   </div>
+  <div id="vistaExp" class="hide">
+    <div id="expLista">
+      <div class="card">
+        <button class="b p" id="nuevoExp" style="margin-top:0">+ Nuevo expediente</button>
+        <label style="display:inline-flex;align-items:center;gap:6px;margin-left:6px"><input type="checkbox" id="verCerrados" style="width:auto"> Ver cerrados</label>
+        <div class="meta" style="margin-top:8px">Usad un número o referencia (Ej.: Atestado 123/2026), sin nombres de personas.</div>
+      </div>
+      <div id="exps"></div>
+    </div>
+    <div id="expDet" class="hide">
+      <div class="card">
+        <div class="volver"><button class="b" id="volverExp" style="margin:0">‹ Expedientes</button></div>
+        <h2 id="expTit" style="margin:6px 0 2px"></h2>
+        <div class="meta" id="expMeta"></div>
+        <button class="b" id="cerrarExp"></button>
+      </div>
+      <div class="card">
+        <h2>Cometidos</h2>
+        <div id="coms"></div>
+        <label>Nuevo cometido</label>
+        <input id="comTxt" placeholder="Ej.: Visionar cámaras de la gasolinera">
+        <div class="meta" style="margin-top:8px">Para (si no marcas a nadie, es para cualquiera):</div>
+        <div class="quien" id="comQuien"></div>
+        <button class="b p" id="comAdd">Añadir cometido</button>
+      </div>
+      <h2 style="margin:14px 2px 8px">Notas del expediente</h2>
+      <div id="expNotas"></div>
+    </div>
+  </div>
+
+  <div id="vistaCu" class="hide">
+    <div class="card">
+      <h2 id="cuHoyTit">Hoy</h2>
+      <div class="hoyCu" id="cuHoy"></div>
+    </div>
+    <div class="card">
+      <div class="mes"><button id="cuAnt">‹</button><b id="cuTit" style="font-size:15px"></b><button id="cuSig">›</button></div>
+      <div id="cuTabla"></div>
+      <div class="meta" style="margin-top:8px">Solo para consultar. Los cambios se siguen haciendo en la hoja del cuadrante.</div>
+      <a class="b" target="_blank" href="https://docs.google.com/spreadsheets/d/18ysCe0UsnIYXWXJ-QTXV1Y3SlvzN7hJsvDVlFRVzob8/edit">Abrir la hoja</a>
+    </div>
+  </div>
   <div style="text-align:center"><button class="b" id="recargar">Actualizar</button></div>
 </div>
 </main>
 <div id="msg"></div>
 <div id="visor" class="hide"><img id="visorImg" alt=""></div>
+<div id="bolsillo" class="hide">
+  <div class="menu">
+    <button id="bolSalir" style="background:#333;color:#fff">Volver a la pantalla</button>
+    <button id="bolParar" style="background:#c62828;color:#fff">Parar grabación</button>
+  </div>
+  <div class="t" id="bolT">● 00:00</div>
+</div>
 <input type="file" id="inAnadir" accept="image/*" multiple class="hide">
 
 <script>
@@ -211,23 +301,69 @@ $('#rec').onclick = async () => {
     rec.onstop = () => {
       st.getTracks().forEach(x => x.stop());
       clearInterval(timer);
+      soltarPantalla(); salirBolsillo();
+      $('#btnBolsillo').classList.add('hide'); $('#btnSubir').classList.remove('hide');
       blob = new Blob(trozos, { type: mime });
       $('#prev').src = URL.createObjectURL(blob);
       $('#formNota').classList.remove('hide');
       $('#rec').classList.remove('on'); $('#rec').textContent = 'Grabar';
       $('#gps').textContent = coords ? `Ubicación: ${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}` : 'Sin ubicación GPS';
     };
-    rec.start();
+    rec.start(1000); // guarda trozos cada segundo: si algo corta la grabación, no se pierde lo grabado
     t0 = Date.now();
     $('#rec').classList.add('on'); $('#rec').textContent = 'Parar';
     $('#formNota').classList.add('hide');
+    $('#btnBolsillo').classList.remove('hide'); $('#btnSubir').classList.add('hide');
+    mantenerPantalla();
     timer = setInterval(() => {
       const s = Math.floor((Date.now() - t0) / 1000);
-      $('#tiempo').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      const t = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      $('#tiempo').textContent = t; $('#bolT').textContent = '● ' + t;
     }, 500);
     coords = null;
     if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => coords = p.coords, () => {}, { enableHighAccuracy: true, timeout: 20000 });
   } catch (e) { aviso('No se pudo usar el micrófono: ' + e.message); }
+};
+
+// ---------- pantalla encendida y modo bolsillo ----------
+let wl = null;
+async function mantenerPantalla() { try { if ('wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+function soltarPantalla() { try { if (wl) wl.release(); } catch (e) {} wl = null; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && rec && rec.state === 'recording') mantenerPantalla(); });
+let bolTimer = null;
+function salirBolsillo() { $('#bolsillo').classList.add('hide'); $('#bolsillo').classList.remove('ver'); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
+$('#btnBolsillo').onclick = () => {
+  $('#bolsillo').classList.remove('hide', 'ver');
+  try { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); } catch (e) {}
+  mantenerPantalla();
+};
+// En el bolsillo los toques sueltos no hacen nada; con dos toques seguidos sale el menú
+let ultimoToque = 0;
+$('#bolsillo').addEventListener('click', e => {
+  if (e.target.closest('button')) return;
+  const ahora = Date.now();
+  if (ahora - ultimoToque < 450) {
+    $('#bolsillo').classList.add('ver');
+    clearTimeout(bolTimer); bolTimer = setTimeout(() => $('#bolsillo').classList.remove('ver'), 5000);
+  }
+  ultimoToque = ahora;
+});
+$('#bolSalir').onclick = salirBolsillo;
+$('#bolParar').onclick = () => { if (rec && rec.state === 'recording') rec.stop(); salirBolsillo(); };
+
+// ---------- subir un audio ya grabado (grabadora del móvil) ----------
+$('#btnSubir').onclick = () => $('#inAudio').click();
+$('#inAudio').onchange = e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (f.size > 35 * 1024 * 1024) return aviso('El audio es demasiado grande (máximo unos 35 MB). Córtalo en partes.');
+  blob = f;
+  mime = f.type || ({ m4a: 'audio/mp4', mp3: 'audio/mpeg', aac: 'audio/aac', amr: 'audio/amr', ogg: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav', '3gp': 'audio/3gpp' })[(f.name.split('.').pop() || '').toLowerCase()] || 'audio/mp4';
+  coords = null;
+  $('#prev').src = URL.createObjectURL(f);
+  $('#tiempo').textContent = f.name;
+  $('#gps').textContent = 'Audio subido: ' + (f.size / 1048576).toFixed(1) + ' MB (sin ubicación GPS)';
+  $('#formNota').classList.remove('hide');
 };
 
 const aBase64 = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = ko; r.readAsDataURL(b); });
@@ -267,14 +403,38 @@ $('#inAnadir').onchange = async e => {
   catch (err) { aviso(err.message); }
 };
 
-function limpiarForm() { fotosSel = []; pintarMinis(); blob = null; $('#formNota').classList.add('hide'); $('#lugar').value = ''; $('#tiempo').textContent = '00:00'; }
+function limpiarForm() {
+  fotosSel = []; pintarMinis(); blob = null; $('#formNota').classList.add('hide'); $('#lugar').value = ''; $('#tiempo').textContent = '00:00';
+  $('#tipoOtro').value = ''; $('#expSel').value = '';
+}
+$('#tipo').onchange = () => { const o = $('#tipo').value === '__otro'; $('#tipoOtro').classList.toggle('hide', !o); if (o) $('#tipoOtro').focus(); };
+function tipoElegido() { return $('#tipo').value === '__otro' ? ($('#tipoOtro').value.trim() || 'Otro') : $('#tipo').value; }
+// Desplegable de expedientes: abiertos + "nuevo"
+function opcionesExp(sel, actual) {
+  const abiertos = exps.filter(x => x.estado !== 'Cerrado').map(x => x.nombre);
+  if (actual && !abiertos.includes(actual)) abiertos.unshift(actual);
+  sel.innerHTML = '<option value="">— Ninguno —</option>' + abiertos.map(n => `<option>${esc(n)}</option>`).join('') + '<option value="__nuevo">+ Nuevo expediente…</option>';
+  sel.value = actual || '';
+}
+function pedirNombreExp() {
+  const n = (prompt('Nombre del expediente (número o referencia, sin nombres de personas):') || '').trim();
+  return n.slice(0, 80);
+}
+$('#expSel').onchange = () => {
+  if ($('#expSel').value !== '__nuevo') return;
+  const n = pedirNombreExp();
+  if (!n) { $('#expSel').value = ''; return; }
+  if (!exps.some(x => x.nombre.toLowerCase() === n.toLowerCase())) exps.push({ nombre: n, estado: 'Abierto', creadoPor: cfg.nombre, fecha: '' });
+  opcionesExp($('#expSel'), (exps.find(x => x.nombre.toLowerCase() === n.toLowerCase()) || {}).nombre);
+};
 
 $('#enviar').onclick = async () => {
   if (!blob) return;
   const b = $('#enviar'); b.disabled = true; b.textContent = 'Guardando y transcribiendo…';
   try {
     const j = await api('guardar', {
-      audio: await aBase64(blob), mime, autor: cfg.nombre, tipo: $('#tipo').value, lugar: $('#lugar').value.trim(),
+      audio: await aBase64(blob), mime, autor: cfg.nombre, tipo: tipoElegido(), lugar: $('#lugar').value.trim(),
+      expediente: $('#expSel').value === '__nuevo' ? '' : $('#expSel').value,
       lat: coords ? coords.latitude : '', lon: coords ? coords.longitude : '',
       fotos: fotosSel.map(f => ({ mime: f.mime, data: f.data }))
     });
@@ -306,15 +466,17 @@ $('#cerrarNuevas').onclick = () => { nuevas.clear(); $('#bannerNuevas').classLis
 document.addEventListener('visibilitychange', () => { if (!document.hidden && cfg) cargar(); });
 
 async function cargar() {
-  try { const j = await api('listar', { limite: 3000 }); notas = j.notas; marcarNuevas(); pintar(); pintarCal(); if (diaSel) pintarDia(); }
+  cargarExp();
+  try { const j = await api('listar', { limite: 3000 }); notas = j.notas; marcarNuevas(); pintar(); pintarCal(); if (diaSel) pintarDia(); if (expAbierto) pintarExpDet(); }
   catch (e) { aviso(e.message); }
+  if (!$('#vistaCu').classList.contains('hide')) cargarCu();
 }
 $('#recargar').onclick = cargar;
 $('#buscar').oninput = pintar;
 
 function pintar() {
   const q = $('#buscar').value.toLowerCase();
-  const l = notas.filter(n => !q || [n.fecha, n.autor, n.tipo, n.lugar, n.texto].join(' ').toLowerCase().includes(q));
+  const l = notas.filter(n => !q || [n.fecha, n.autor, n.tipo, n.lugar, n.texto, n.expediente].join(' ').toLowerCase().includes(q));
   $('#lista').innerHTML = l.map(tarjeta).join('') || '<p class="meta">No hay notas.</p>';
 }
 
@@ -322,11 +484,13 @@ function tarjeta(n) {
   return `
     <div class="card" data-id="${esc(n.id)}">
       <div class="meta">${nuevas.has(n.id) ? '<span class="nueva">NUEVA</span>' : ''}${esc(n.fecha)} · ${esc(n.autor)} · ${esc(n.tipo)}${n.lugar ? ' · ' + esc(n.lugar) : ''}</div>
+      ${n.expediente ? `<div style="margin-top:4px"><span class="chip">📁 ${esc(n.expediente)}</span></div>` : ''}
       <div class="txt">${n.texto ? esc(n.texto) : '<i>Sin transcripción</i>'}</div>
       ${n.editado ? `<div class="meta">Editado: ${esc(n.editado)}</div>` : ''}
       <button class="b" data-acc="oir">Escuchar</button>
       <button class="b" data-acc="editar">Editar texto</button>
       ${n.texto ? '' : '<button class="b" data-acc="retra">Transcribir</button>'}
+      <button class="b" data-acc="exp">📁 Expediente</button>
       ${+n.nfotos ? `<button class="b" data-acc="verFotos">📷 Fotos (${+n.nfotos})</button>` : ''}
       ${n.autor === cfg.nombre ? '<button class="b" data-acc="anadirFotos">+ Fotos</button>' : ''}
       ${n.autor === cfg.nombre ? '<button class="b" data-acc="borrar" style="color:var(--rec)">Borrar</button>' : ''}
@@ -381,9 +545,14 @@ function vista(v) {
   $('#vistaCal').classList.toggle('hide', v !== 'cal');
   $('#vistaDia').classList.toggle('hide', v !== 'dia');
   $('#vistaLista').classList.toggle('hide', v !== 'lista');
-  $('#tabCal').classList.toggle('act', v !== 'lista');
+  $('#vistaExp').classList.toggle('hide', v !== 'exp');
+  $('#vistaCu').classList.toggle('hide', v !== 'cu');
+  $('#tabCal').classList.toggle('act', v === 'cal' || v === 'dia');
   $('#tabLista').classList.toggle('act', v === 'lista');
+  $('#tabExp').classList.toggle('act', v === 'exp');
+  $('#tabCu').classList.toggle('act', v === 'cu');
   if (v !== 'dia') diaSel = null;
+  if (v !== 'exp') verListaExp();
 }
 
 $('#cal').onclick = e => {
@@ -397,6 +566,8 @@ $('#mesSig').onclick = () => { verMes.setMonth(verMes.getMonth() + 1); pintarCal
 $('#volver').onclick = () => vista('cal');
 $('#tabCal').onclick = () => { vista('cal'); pintarCal(); };
 $('#tabLista').onclick = () => vista('lista');
+$('#tabExp').onclick = () => { vista('exp'); pintarExps(); cargarExp(); };
+$('#tabCu').onclick = () => { vista('cu'); cargarCu(); };
 
 $('#app').onclick = async e => {
   const b = e.target.closest('[data-acc]'); if (!b) return;
@@ -420,6 +591,16 @@ $('#app').onclick = async e => {
     catch (err) { aviso(err.message); b.disabled = false; }
   }
   if (acc === 'anadirFotos') { anadirA = id; $('#inAnadir').click(); }
+  if (acc === 'exp') {
+    ex.innerHTML = '<label>Meter esta nota en el expediente:</label><select></select><button class="b p" data-acc="guardarExp">Guardar</button>';
+    const sel = ex.querySelector('select'); opcionesExp(sel, n.expediente);
+    sel.onchange = () => { if (sel.value !== '__nuevo') return; const nn = pedirNombreExp(); if (!nn) { sel.value = n.expediente || ''; return; } sel.insertAdjacentHTML('afterbegin', `<option>${esc(nn)}</option>`); sel.value = nn; };
+  }
+  if (acc === 'guardarExp') {
+    const v = ex.querySelector('select').value; b.disabled = true;
+    try { await api('ponerExpediente', { id, expediente: v === '__nuevo' ? '' : v, autor: cfg.nombre }); n.expediente = v; aviso(v ? 'Nota metida en ' + v : 'Nota sacada del expediente'); cargar(); }
+    catch (err) { aviso(err.message); b.disabled = false; }
+  }
   if (acc === 'verFotos') {
     b.disabled = true; b.textContent = 'Cargando…';
     try {
@@ -442,6 +623,120 @@ $('#app').onclick = async e => {
     catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Transcribir'; }
   }
 };
+
+// ---------- expedientes y cometidos ----------
+let exps = [], coms = [], gente = [], expAbierto = null;
+async function cargarExp() {
+  try {
+    const j = await api('expedientes');
+    exps = j.expedientes; coms = j.cometidos; gente = j.gente;
+    const v = $('#expSel').value;
+    if (v !== '__nuevo') opcionesExp($('#expSel'), v);
+    pintarExps(); if (expAbierto) pintarExpDet();
+  } catch (e) { console.log(e); }
+}
+function nombreDe(cod) { return (gente.find(g => g.cod === cod) || {}).nombre || cod; }
+function pintarExps() {
+  const cerrados = $('#verCerrados').checked;
+  const l = exps.filter(x => cerrados ? x.estado === 'Cerrado' : x.estado !== 'Cerrado').reverse();
+  $('#exps').innerHTML = l.map(x => {
+    const nn = notas.filter(n => n.expediente === x.nombre).length;
+    const pend = coms.filter(c => c.expediente === x.nombre && !c.hechoPor).length;
+    return `<div class="card exp" data-exp="${esc(x.nombre)}"><h3>📁 ${esc(x.nombre)}</h3>
+      <div class="meta">${nn} ${nn === 1 ? 'nota' : 'notas'} · ${pend ? `<b>${pend} ${pend === 1 ? 'cometido pendiente' : 'cometidos pendientes'}</b>` : 'sin cometidos pendientes'}${x.estado === 'Cerrado' ? ' · cerrado' : ''}</div></div>`;
+  }).join('') || `<p class="meta">${cerrados ? 'No hay expedientes cerrados.' : 'No hay expedientes abiertos. Crea uno, o elige "+ Nuevo expediente" al guardar una nota.'}</p>`;
+}
+$('#verCerrados').onchange = pintarExps;
+$('#exps').onclick = e => { const c = e.target.closest('[data-exp]'); if (!c) return; expAbierto = c.dataset.exp; pintarExpDet(); $('#expLista').classList.add('hide'); $('#expDet').classList.remove('hide'); window.scrollTo(0, 0); };
+function verListaExp() { expAbierto = null; $('#expDet').classList.add('hide'); $('#expLista').classList.remove('hide'); }
+$('#volverExp').onclick = () => { verListaExp(); pintarExps(); };
+$('#nuevoExp').onclick = async () => {
+  const n = pedirNombreExp(); if (!n) return;
+  try { await api('crearExpediente', { nombre: n, autor: cfg.nombre }); aviso('Expediente creado'); await cargarExp(); expAbierto = n; pintarExpDet(); $('#expLista').classList.add('hide'); $('#expDet').classList.remove('hide'); }
+  catch (e) { aviso(e.message); }
+};
+function pintarExpDet() {
+  const x = exps.find(e => e.nombre === expAbierto); if (!x) return;
+  $('#expTit').textContent = '📁 ' + x.nombre;
+  $('#expMeta').textContent = (x.creadoPor ? 'Abierto por ' + x.creadoPor + (x.fecha ? ' el ' + x.fecha : '') : '') + (x.estado === 'Cerrado' ? ' · Cerrado por ' + x.cerradoPor + ' el ' + x.fechaCierre : '');
+  $('#cerrarExp').textContent = x.estado === 'Cerrado' ? 'Volver a abrir' : 'Cerrar expediente';
+  const cs = coms.filter(c => c.expediente === x.nombre);
+  const orden = cs.filter(c => !c.hechoPor).concat(cs.filter(c => c.hechoPor).reverse());
+  $('#coms').innerHTML = orden.map(c => `<div class="com${c.hechoPor ? ' hecho' : ''}"><input type="checkbox" data-com="${esc(c.id)}"${c.hechoPor ? ' checked' : ''}>
+    <div class="t"><span class="tx">${esc(c.texto)}</span>
+    <div class="meta">Anotado por ${esc(c.autor)} · ${esc(c.fecha)}${c.asignados.length ? ' · Para: ' + c.asignados.map(nombreDe).map(esc).join(', ') : ''}</div>
+    ${c.hechoPor ? `<div class="meta">✔ Hecho por <b>${esc(c.hechoPor)}</b> · ${esc(c.fechaHecho)}</div>` : ''}</div></div>`).join('') || '<p class="meta">No hay cometidos.</p>';
+  $('#comQuien').innerHTML = gente.map(g => `<label><input type="checkbox" value="${esc(g.cod)}"> ${esc(g.nombre)}</label>`).join('');
+  const ns = notas.filter(n => n.expediente === x.nombre).slice().reverse();
+  $('#expNotas').innerHTML = ns.map(tarjeta).join('') || '<p class="meta">Todavía no hay notas en este expediente.</p>';
+}
+$('#comAdd').onclick = async () => {
+  const texto = $('#comTxt').value.trim(); if (!texto) return aviso('Escribe el cometido');
+  const asignados = [...$('#comQuien').querySelectorAll('input:checked')].map(i => i.value);
+  const b = $('#comAdd'); b.disabled = true;
+  try { await api('crearCometido', { expediente: expAbierto, texto, asignados, autor: cfg.nombre }); $('#comTxt').value = ''; aviso('Cometido añadido'); await cargarExp(); }
+  catch (e) { aviso(e.message); }
+  b.disabled = false;
+};
+$('#coms').onchange = async e => {
+  const i = e.target.closest('[data-com]'); if (!i) return;
+  const c = coms.find(x => x.id === i.dataset.com);
+  if (!i.checked && !confirm('¿Volver a dejarlo como pendiente?')) { i.checked = true; return; }
+  i.disabled = true;
+  try { await api('hacerCometido', { id: c.id, autor: cfg.nombre, deshacer: !i.checked }); await cargarExp(); }
+  catch (err) { aviso(err.message); i.checked = !i.checked; i.disabled = false; }
+};
+$('#cerrarExp').onclick = async () => {
+  const x = exps.find(e => e.nombre === expAbierto); if (!x) return;
+  const cerrar = x.estado !== 'Cerrado';
+  const pend = coms.filter(c => c.expediente === x.nombre && !c.hechoPor).length;
+  if (cerrar && !confirm(pend ? `Quedan ${pend} cometidos pendientes. ¿Cerrar igualmente?` : '¿Cerrar este expediente?')) return;
+  try { await api('estadoExpediente', { nombre: x.nombre, cerrar, autor: cfg.nombre }); aviso(cerrar ? 'Expediente cerrado' : 'Expediente abierto'); await cargarExp(); }
+  catch (e) { aviso(e.message); }
+};
+
+// ---------- cuadrante (solo consulta) ----------
+const COLOR_CU = c => {
+  c = String(c || '').toUpperCase();
+  if (!c) return '';
+  if (c.includes('21/5') || c === 'SALI') return 'background:#66d9e8;color:#000';
+  if (c === '7/15') return 'background:#5cc85c;color:#000';
+  if (c === '13/21' || c === '15/23') return 'background:#ee8a3c;color:#000';
+  if (c === 'DS') return 'background:#d58ae6;color:#000';
+  if (['VAC', 'PN', 'DFEST', 'DSJ', 'AP', 'BAJA', 'PU', 'MEDICO'].includes(c)) return 'background:#f3d443;color:#000';
+  if (['TIRO', 'PATIO', 'ONLINE', 'SILC2'].includes(c)) return 'background:#a4c2f4;color:#000';
+  if (c === 'JUICIO' || c === 'MALAFAMA') return 'background:#7f6000;color:#fff';
+  return 'background:#e0e0e0;color:#000';
+};
+const NOMBRE_CU = { '7/15': 'Mañana', '13/21': 'Tarde', '15/23': 'Tarde-noche', '7/15+21/5': 'Mañana + noche', '13/21+21/5': 'Tarde + noche', SALI: 'Saliente', DS: 'Descanso', VAC: 'Vacaciones', PN: 'Permiso Navidad', DFEST: 'Desc. festivo', DSJ: 'Desc. jornada', AP: 'Asuntos propios', BAJA: 'Baja', PU: 'Permiso urgente', MEDICO: 'Médico', TIRO: 'Tiro', PATIO: 'Patio', ONLINE: 'Curso online', SILC2: 'SILC2', JUICIO: 'Juicio' };
+const kDia = f => `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}`;
+function lunesDe(f) { const x = new Date(f.getFullYear(), f.getMonth(), f.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
+let cuLunes = lunesDe(new Date()), cuDatos = null;
+async function cargarCu() {
+  $('#cuTabla').innerHTML = '<p class="meta">Cargando…</p>';
+  try {
+    const j = await api('cuadrante', { desde: kDia(cuLunes), dias: 7, autor: cfg.nombre });
+    cuDatos = j; pintarCu();
+    const hoyK = kDia(new Date());
+    if (!j.dias.some(d => d.dia === hoyK)) { const h = await api('cuadrante', { desde: hoyK, dias: 1, autor: cfg.nombre }); pintarHoy(h.dias[0], h); }
+    else pintarHoy(j.dias.find(d => d.dia === hoyK), j);
+  } catch (e) { $('#cuTabla').innerHTML = '<p class="meta">No se pudo leer el cuadrante: ' + esc(e.message) + '</p>'; }
+}
+function pintarHoy(d, j) {
+  const t = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#cuHoyTit').textContent = 'Hoy, ' + t;
+  $('#cuHoy').innerHTML = j.gente.map(g => { const c = (d && d.turnos[g.cod]) || ''; return `<div class="${g.cod === j.yo ? 'yo' : ''}" style="${COLOR_CU(c)}"><b>${esc(g.nombre.split(' ').pop())}</b>${esc(c || '—')}<div style="font-size:10px;opacity:.8">${esc(NOMBRE_CU[c.toUpperCase()] || '')}</div></div>`; }).join('');
+}
+function pintarCu() {
+  const j = cuDatos, hoyK = kDia(new Date());
+  const fin = new Date(cuLunes); fin.setDate(fin.getDate() + 6);
+  $('#cuTit').textContent = cuLunes.getDate() + ' ' + MESES[cuLunes.getMonth()].slice(0, 3) + ' – ' + fin.getDate() + ' ' + MESES[fin.getMonth()].slice(0, 3) + ' ' + fin.getFullYear();
+  let h = '<table class="cu"><tr><th></th>' + j.dias.map((d, i) => { const n = +d.dia.slice(8); return `<th class="${d.festivo ? 'fest' : ''}${d.dia === hoyK ? ' hoy' : ''}">${'LMXJVSD'[i]}<br>${n}</th>`; }).join('') + '</tr>';
+  h += j.gente.map(g => `<tr class="${g.cod === j.yo ? 'yo' : ''}"><td class="n">${g.cod}</td>` + j.dias.map(d => { const c = d.turnos[g.cod] || ''; return `<td style="${COLOR_CU(c)}">${esc(c.replace('+', '+ '))}</td>`; }).join('') + '</tr>').join('');
+  $('#cuTabla').innerHTML = h + '</table>';
+}
+$('#cuAnt').onclick = () => { cuLunes.setDate(cuLunes.getDate() - 7); cargarCu(); };
+$('#cuSig').onclick = () => { cuLunes.setDate(cuLunes.getDate() + 7); cargarCu(); };
 
 // ---------- avisos con Firebase ----------
 const cargarJs = src => new Promise((ok, ko) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = ko; document.head.appendChild(e); });
@@ -486,6 +781,7 @@ $('#activarAvisos').onclick = async () => {
   else { aviso('Has rechazado los avisos'); prepararAvisos(); }
 };
 
+opcionesExp($('#expSel'), '');
 iniciar();
 if (cfg) prepararAvisos();
 </script>
